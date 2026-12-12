@@ -9,7 +9,8 @@ const maxIntervals = 4096;
 /**
  * The normal prior contributes 1 to the negative log posterior's curvature.
  * Each response adds at most a²/4. For a correct answer the log probability
- * is log(c + exp(x)) - log(1 + exp(x)), so guessing only lowers this bound.
+ * is log(c + d exp(x)) - log(1 + exp(x)). For a wrong answer the numerator
+ * is (1 - c) + (1 - d) exp(x). Both log numerators are convex.
  * Target four intervals per three local SDs over the 12-unit range. Double the count
  * so many histories can reuse the same probability tables in a batch.
  */

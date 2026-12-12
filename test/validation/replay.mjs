@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { estimateAbility, probability3PL } from "irt-kit";
+import { estimateAbility, probability } from "irt-kit";
 import { randomStream, shuffled } from "../fixtures/random.mjs";
 import { administer, calibrate } from "./exam.mjs";
 import { correlation, mean } from "./metrics.mjs";
@@ -35,7 +35,7 @@ function replayStudent({ row, items, block, random }) {
 	return { adaptive, forms };
 }
 
-export function replay() {
+export function replay(fit) {
 	const rows = loadExam();
 	const random = randomStream(8531);
 	const blocks = Array.from({ length: 5 }, () => []);
@@ -48,7 +48,8 @@ export function replay() {
 		const items = calibrate(
 			training.flatMap((row, userId) =>
 				row.map((score, questionId) => ({ userId, questionId, score }))
-			)
+			),
+			fit
 		);
 		const passRates = rows[0].map((_, id) => mean(training.map((row) => row[id])));
 		for (const [block, results] of blocks.entries()) {
@@ -60,12 +61,10 @@ export function replay() {
 				for (const item of reserved) {
 					const y = row[item.id];
 					losses.passRate.push((passRates[item.id] - y) ** 2);
-					losses.adaptive.push((probability3PL(scores.adaptive, item) - y) ** 2);
+					losses.adaptive.push((probability(scores.adaptive, item) - y) ** 2);
 					losses.fixed.push(
 						mean(
-							scores.forms.map(
-								(form) => (probability3PL(form.fixed, item) - y) ** 2
-							)
+							scores.forms.map((form) => (probability(form.fixed, item) - y) ** 2)
 						)
 					);
 				}

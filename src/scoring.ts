@@ -27,10 +27,11 @@ interface Scores {
 	logLikelihood: number;
 }
 
-function logProbabilities({ a, b, c }: Coefficients, theta: Float64Array): Float64Array[] {
+function logProbabilities(item: Coefficients, theta: Float64Array): Float64Array[] {
+	const { a, b } = item;
 	return [
-		theta.map((t) => logWrong(a * (t - b), c)),
-		theta.map((t) => logRight(a * (t - b), c)),
+		theta.map((t) => logWrong(a * (t - b), item)),
+		theta.map((t) => logRight(a * (t - b), item)),
 	];
 }
 
@@ -191,10 +192,11 @@ export function learnerPosterior(input: SingleAbilityInput): LearnerPosterior {
 			: quadraturePoints;
 	const { theta, logWeights } = normalGrid(points);
 	const weights = logWeights.slice();
-	for (const { id, a, b, c } of observed) {
+	for (const item of observed) {
+		const { id, a, b } = item;
 		const logResponse = answers.get(id) ? logRight : logWrong;
 		for (let k = 0; k < theta.length; k++) {
-			weights[k] += logResponse(a * (theta[k] - b), c);
+			weights[k] += logResponse(a * (theta[k] - b), item);
 		}
 	}
 	normalize(weights);

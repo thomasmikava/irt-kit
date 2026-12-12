@@ -17,7 +17,7 @@ function simulateAnswer({ item, theta, random, noisy }) {
 	return Number(knows ? !(noisy && slip) : guess);
 }
 
-function simulateBank(seed, noisy) {
+function simulateBank({ seed, noisy, fit }) {
 	const parameters = randomStream(seed);
 	const truth = Array.from({ length: 48 }, (_, id) => ({
 		id,
@@ -34,7 +34,7 @@ function simulateBank(seed, noisy) {
 			records.push({ userId, questionId: item.id, score });
 		}
 	}
-	const items = calibrate(records);
+	const items = calibrate(records, fit);
 	const incoming = randomStream(seed + 2);
 	const forms = randomStream(seed + 3);
 	const retest = randomStream(seed + 4);
@@ -86,8 +86,8 @@ function summarize(learners, length) {
 	};
 }
 
-export function simulate({ noisy }) {
-	const runs = seeds.map((seed) => simulateBank(seed, noisy));
+export function simulate({ noisy, fit }) {
+	const runs = seeds.map((seed) => simulateBank({ seed, noisy, fit }));
 	const learners = runs.flat();
 	const bands = [-Infinity, -1.5, -0.5, 0.5, 1.5, Infinity];
 	const initial = learners.map((person) => person.scores.get(12).theta);

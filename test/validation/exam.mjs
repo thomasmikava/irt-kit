@@ -1,8 +1,8 @@
-import { estimate3PL, estimateAbility, selectNextItem } from "irt-kit";
+import { estimateAbility, selectNextItem } from "irt-kit";
 
-export function calibrate(records) {
-	const { items, diagnostics } = estimate3PL(records);
-	if (!diagnostics.converged) throw new Error("Calibration failed to converge");
+export function calibrate(records, fit) {
+	const { items, diagnostics } = fit(records);
+	if (!diagnostics.converged) throw new Error(fit.name + " failed to converge");
 	// Cross the persistence boundary. No fitted user scores travel with the bank.
 	return JSON.parse(JSON.stringify(items));
 }

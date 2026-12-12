@@ -1,5 +1,5 @@
-export { estimate3PL } from "./calibration.js";
-export { probability3PL } from "./model.js";
+export { estimate3PL, estimate4PL } from "./calibration.js";
+export { probability } from "./model.js";
 export { estimateAbility, estimateAbilities } from "./scoring.js";
 export { selectNextItem } from "./selection.js";
 export type { ItemSelection, SelectionInput } from "./selection.js";
@@ -12,6 +12,8 @@ export type {
 	Coefficients,
 	Diagnostics,
 	Id,
+	Item3PL,
+	Item4PL,
 	ItemParameters,
 	ResponseRecord,
 	ScoringOptions,

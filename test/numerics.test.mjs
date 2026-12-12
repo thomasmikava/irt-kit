@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { estimate3PL, estimateAbilities, estimateAbility, selectNextItem } from "irt-kit";
+import {
+	estimate3PL,
+	estimate4PL,
+	estimateAbilities,
+	estimateAbility,
+	selectNextItem,
+} from "irt-kit";
 import { cohort } from "./fixtures/cohort.mjs";
 import { randomStream } from "./fixtures/random.mjs";
 import { integrate } from "./fixtures/integration.mjs";
@@ -58,34 +64,40 @@ function independentLikelihood(parameters) {
 	return sum;
 }
 
-test("final marginal likelihood accounts for sparse response patterns", () => {
-	const fit = estimate3PL(smallSample);
-	const expected = independentLikelihood(fit.items);
-	assert.ok(Math.abs(expected - fit.diagnostics.logLikelihood) < 1e-6);
-});
+for (const [model, calibrate, keys] of [
+	["3PL", estimate3PL, ["a", "b", "c"]],
+	["4PL", estimate4PL, ["a", "b", "c", "d"]],
+]) {
+	test(`${model} final marginal likelihood accounts for sparse response patterns`, () => {
+		const fit = calibrate(smallSample);
+		const expected = independentLikelihood(fit.items);
+		assert.ok(Math.abs(expected - fit.diagnostics.logLikelihood) < 1e-6);
+	});
 
-test("the independently evaluated log posterior is stationary in every fitted coefficient", () => {
-	const fit = estimate3PL(smallSample, { tolerance: 1e-7 });
-	assert.ok(fit.diagnostics.converged);
-	const step = 1e-5;
-	for (const item of fit.items) {
-		for (const key of ["a", "b", "c"]) {
-			function perturb(offset) {
-				const modified = { ...item, [key]: item[key] + offset };
-				const { a, b, c } = modified;
-				const bank = fit.items.map((row) => (row.id === item.id ? modified : row));
-				// The remaining items' prior terms cancel in the difference.
-				const prior = Math.log(a ** 4 * c ** 2 * (1 - c) ** 8) - 4 * a - b ** 2 / 8;
-				return independentLikelihood(bank) + prior;
+	test(`${model} independently evaluated log posterior is stationary in every fitted coefficient`, () => {
+		const fit = calibrate(smallSample, { tolerance: 1e-7 });
+		assert.ok(fit.diagnostics.converged);
+		const step = 1e-5;
+		for (const item of fit.items) {
+			for (const key of keys) {
+				function perturb(offset) {
+					const modified = { ...item, [key]: item[key] + offset };
+					const { a, b, c } = modified;
+					const bank = fit.items.map((row) => (row.id === item.id ? modified : row));
+					// The remaining items' prior terms cancel in the difference.
+					let prior = Math.log(a ** 4 * c ** 2 * (1 - c) ** 8) - 4 * a - b ** 2 / 8;
+					if (model === "4PL") prior += Math.log(modified.d ** 19 * (1 - modified.d));
+					return independentLikelihood(bank) + prior;
+				}
+				const gradient = (perturb(step) - perturb(-step)) / (2 * step);
+				assert.ok(
+					Math.abs(gradient) < 1e-4,
+					`Item ${item.id}, ${key} derivative = ${gradient}`
+				);
 			}
-			const gradient = (perturb(step) - perturb(-step)) / (2 * step);
-			assert.ok(
-				Math.abs(gradient) < 1e-4,
-				`Item ${item.id}, ${key} derivative = ${gradient}`
-			);
 		}
-	}
-});
+	});
+}
 
 test("the default integration grid is stable against a much finer grid for a typical cohort", () => {
 	const { responses } = cohort({ size: 150, itemCount: 12, seed: 61 });

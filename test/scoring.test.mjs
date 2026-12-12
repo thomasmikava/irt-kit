@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { estimateAbilities, probability3PL } from "irt-kit";
+import { estimateAbilities, probability } from "irt-kit";
 
 const items = [
 	{ id: "first", a: 1.6, b: -0.7, c: 0.12 },
@@ -10,11 +10,11 @@ const items = [
 
 test("3PL probability has the expected asymptotes, midpoint and slope", () => {
 	const item = { a: 2, b: 0.5, c: 0.2 };
-	assert.equal(probability3PL(-1000, item), item.c);
-	assert.equal(probability3PL(1000, item), 1);
-	assert.equal(probability3PL(item.b, item), item.c + (1 - item.c) / 2);
+	assert.equal(probability(-1000, item), item.c);
+	assert.equal(probability(1000, item), 1);
+	assert.equal(probability(item.b, item), item.c + (1 - item.c) / 2);
 	const h = 1e-5;
-	const slope = (probability3PL(0.5 + h, item) - probability3PL(0.5 - h, item)) / (2 * h);
+	const slope = (probability(0.5 + h, item) - probability(0.5 - h, item)) / (2 * h);
 	assert.ok(Math.abs(slope - 0.4) < 1e-9);
 });
 
@@ -97,9 +97,9 @@ test("missing or ambiguous item parameters are errors, including for unanswered 
 	for (const bad of [{ a: 0 }, { a: Infinity }, { b: NaN }, { c: -0.1 }, { c: 1 }]) {
 		const item = { ...items[0], ...bad };
 		assert.throws(() => estimateAbilities({ responses, items: [item] }), RangeError);
-		assert.throws(() => probability3PL(0, item), RangeError);
+		assert.throws(() => probability(0, item), RangeError);
 	}
-	assert.throws(() => probability3PL(NaN, items[0]), /theta/);
+	assert.throws(() => probability(NaN, items[0]), /theta/);
 });
 
 test("all-right and all-wrong patterns have finite, opposite EAPs for a symmetric item", () => {
@@ -119,8 +119,8 @@ test("the probability curve is invariant to a matching change of ability units",
 	for (const { a, b, c } of items) {
 		const translated = { a: a / scale, b: b * scale + shift, c };
 		for (const theta of [-4, -1, 0, 1, 4]) {
-			const original = probability3PL(theta, { a, b, c });
-			const rescaled = probability3PL(theta * scale + shift, translated);
+			const original = probability(theta, { a, b, c });
+			const rescaled = probability(theta * scale + shift, translated);
 			assert.ok(Math.abs(original - rescaled) < 1e-14);
 		}
 	}

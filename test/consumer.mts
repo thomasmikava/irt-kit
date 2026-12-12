@@ -32,3 +32,24 @@ const selected: cjs.ItemSelection | null = esm.selectNextItem({
 next.questionId;
 // @ts-expect-error Only the documented criteria are allowed.
 cjs.selectNextItem({ items: bank, responses: [], criterion: "unknown" });
+
+const four: esm.Calibration<esm.Item4PL> = esm.estimate4PL(rows);
+const ceiling: number = cjs.estimate4PL(rows).items[0].d;
+const three: cjs.Item3PL = cjsFit.items[0];
+const mixed: esm.ItemParameters[] = [three, { ...four.items[0], id: 2 }];
+const p: number = esm.probability(theta, four.items[0]);
+const q: number = cjs.probability(other, three);
+esm.probability(theta, { id: 1, a: 1, b: 0, c: 0.2, d: 0.95 });
+cjs.probability(theta, { a: 1, b: 0, c: 0.2 });
+const mixedTheta: number = esm.estimateAbility({ items: mixed, responses: answers });
+cjs.selectNextItem({ items: mixed, responses: answers });
+esm.estimateAbilities({ items: four.items, responses: rows });
+
+// @ts-expect-error Only the 4PL fit returns a ceiling.
+esmFit.items[0].d;
+// @ts-expect-error CommonJS has the same model-specific return types.
+cjsFit.items[0].d;
+// @ts-expect-error A fitted 4PL item requires d.
+const missingUpper: esm.Item4PL = three;
+// @ts-expect-error The shared probability function replaced the 3PL-only name.
+esm.probability3PL(theta, three);

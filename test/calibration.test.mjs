@@ -120,37 +120,54 @@ test("the reported final log likelihood matches independent integration of the f
 
 test("package exports expose the same API and fit through require and import", () => {
 	const commonjs = createRequire(import.meta.url)("irt-kit");
+	assert.deepEqual(Object.keys(irt).sort(), [
+		"estimate3PL",
+		"estimate4PL",
+		"estimateAbilities",
+		"estimateAbility",
+		"probability",
+		"selectNextItem",
+		"zScores",
+	]);
 	assert.deepEqual(Object.keys(commonjs).sort(), Object.keys(irt).sort());
+	assert.deepEqual(commonjs.estimate4PL(records), irt.estimate4PL(records));
 	assert.deepEqual(commonjs.estimate3PL(records), estimate3PL(records));
 });
 
-test("successive EM updates improve the penalized marginal likelihood", () => {
-	const { responses } = cohort({ size: 100, itemCount: 8 });
-	let previous = -Infinity;
-	for (const maxIterations of [1, 2, 3, 5, 10]) {
-		const { items, diagnostics } = estimate3PL(responses, { maxIterations });
-		let objective = diagnostics.logLikelihood;
-		for (const { a, b, c } of items) {
-			objective += 4 * Math.log(a) - 4 * a - b ** 2 / 8 + Math.log(c ** 2 * (1 - c) ** 8);
+for (const [model, fit, keys] of [
+	["3PL", estimate3PL, ["a", "b", "c"]],
+	["4PL", irt.estimate4PL, ["a", "b", "c", "d"]],
+]) {
+	test(`${model} successive EM updates improve the penalized marginal likelihood`, () => {
+		const { responses } = cohort({ size: 100, itemCount: 8 });
+		let previous = -Infinity;
+		for (const maxIterations of [1, 2, 3, 5, 10]) {
+			const { items, diagnostics } = fit(responses, { maxIterations });
+			let objective = diagnostics.logLikelihood;
+			for (const { a, b, c, d } of items) {
+				objective +=
+					4 * Math.log(a) - 4 * a - b ** 2 / 8 + Math.log(c ** 2 * (1 - c) ** 8);
+				if (model === "4PL") objective += Math.log(d ** 19 * (1 - d));
+			}
+			assert.ok(
+				objective >= previous - 1e-9,
+				`Objective fell from ${previous} to ${objective}`
+			);
+			previous = objective;
 		}
-		assert.ok(
-			objective >= previous - 1e-9,
-			`Objective fell from ${previous} to ${objective}`
-		);
-		previous = objective;
-	}
-});
+	});
 
-test("maxChange equals the largest observed parameter change between adjacent EM steps", () => {
-	const { responses } = cohort({ size: 50, itemCount: 8 });
-	const first = estimate3PL(responses, { maxIterations: 2 });
-	const second = estimate3PL(responses, { maxIterations: 3 });
-	assert.equal(second.diagnostics.iterations, 3);
-	const changes = second.items.flatMap((item, i) =>
-		["a", "b", "c"].map((key) => Math.abs(item[key] - first.items[i][key]))
-	);
-	assert.equal(second.diagnostics.maxChange, Math.max(...changes));
-});
+	test(`${model} maxChange equals the largest coefficient change between EM steps`, () => {
+		const { responses } = cohort({ size: 50, itemCount: 8 });
+		const first = fit(responses, { maxIterations: 2 });
+		const second = fit(responses, { maxIterations: 3 });
+		assert.equal(second.diagnostics.iterations, 3);
+		const changes = second.items.flatMap((item, i) =>
+			keys.map((key) => Math.abs(item[key] - first.items[i][key]))
+		);
+		assert.equal(second.diagnostics.maxChange, Math.max(...changes));
+	});
+}
 
 test("tolerance controls stopping and convergence is reported even on the final allowed step", () => {
 	const { responses } = cohort({ size: 80, itemCount: 7 });

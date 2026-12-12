@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { estimate3PL, estimateAbilities, probability3PL } from "irt-kit";
+import { estimate3PL, estimateAbilities, probability } from "irt-kit";
 import { cohort } from "./fixtures/cohort.mjs";
 import { correlation, mean } from "./validation/metrics.mjs";
 
@@ -94,7 +94,7 @@ test("a saved bank predicts unseen users' withheld answers better than item pass
 	const bank = new Map(items.map((item) => [item.id, item]));
 	const modelLoss = mean(
 		withheld.map(({ questionId, userId, score }) => {
-			const p = probability3PL(scored.get(userId), bank.get(questionId));
+			const p = probability(scored.get(userId), bank.get(questionId));
 			return (score - p) ** 2;
 		})
 	);

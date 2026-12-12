@@ -16,10 +16,18 @@ export interface Coefficients {
 	b: number;
 	/** Lower asymptote (pseudo-guessing), 0 <= c < 1. */
 	c: number;
+	/** Upper asymptote, c < d <= 1. Omit for a 3PL item. */
+	d?: number;
 }
 
 export interface ItemParameters extends Coefficients {
 	id: Id;
+}
+
+export type Item3PL = Omit<ItemParameters, "d">;
+
+export interface Item4PL extends Item3PL {
+	d: number;
 }
 
 export interface ScoringOptions {
@@ -30,7 +38,7 @@ export interface ScoringOptions {
 export interface CalibrationOptions extends ScoringOptions {
 	/** Maximum number of EM updates. Default 200. */
 	maxIterations?: number;
-	/** Stop when the largest absolute change in a, b or c is below this value. Default 0.0001. */
+	/** Stop when the largest absolute change in fitted coefficients is below this value. Default 0.0001. */
 	tolerance?: number;
 }
 
@@ -44,8 +52,8 @@ export interface Diagnostics {
 	constantItems: Id[];
 }
 
-export interface Calibration {
-	items: ItemParameters[];
+export interface Calibration<Item extends ItemParameters = ItemParameters> {
+	items: Item[];
 	/** Posterior mean ability (theta) for each user. */
 	abilities: Map<Id, number>;
 	diagnostics: Diagnostics;

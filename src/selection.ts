@@ -24,7 +24,10 @@ interface SelectionState extends LearnerPosterior {
 	variance: number;
 }
 
-function evaluate({ id, a, b, c }: ItemParameters, state: SelectionState): ItemSelection {
+function evaluate(
+	{ id, a, b, c, d = 1 }: ItemParameters,
+	state: SelectionState
+): ItemSelection {
 	const { theta, weights, mean, variance } = state;
 	// Accumulate the mass and first two moments of theta - mean for each
 	// possible answer. Compute the small tail directly when p rounds to 1.
@@ -36,18 +39,18 @@ function evaluate({ id, a, b, c }: ItemParameters, state: SelectionState): ItemS
 		wrongSecond = 0;
 	for (let k = 0; k < theta.length; k++) {
 		const x = a * (theta[k] - b);
-		const d = theta[k] - mean;
+		const offset = theta[k] - mean;
 		const tail = Math.exp(-Math.abs(x));
 		const large = 1 / (1 + tail);
 		const small = tail * large;
-		const yes = weights[k] * (c + (1 - c) * (x < 0 ? small : large));
-		const no = weights[k] * (1 - c) * (x < 0 ? large : small);
+		const yes = weights[k] * (c + (d - c) * (x < 0 ? small : large));
+		const no = weights[k] * (1 - d + (d - c) * (x < 0 ? large : small));
 		right += yes;
-		rightFirst += yes * d;
-		rightSecond += yes * d * d;
+		rightFirst += yes * offset;
+		rightSecond += yes * offset * offset;
 		wrong += no;
-		wrongFirst += no * d;
-		wrongSecond += no * d * d;
+		wrongFirst += no * offset;
+		wrongSecond += no * offset * offset;
 	}
 
 	const p = right / (right + wrong);

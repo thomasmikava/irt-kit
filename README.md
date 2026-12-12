@@ -1,13 +1,13 @@
 # irt-kit
 
-Fit a three-parameter logistic (3PL) model to binary answers. Each fit returns question coefficients, user abilities and convergence diagnostics. Save the coefficients to score later users on the same scale.
+Fit three- or four-parameter logistic item response models (3PL or 4PL) to binary answers. Each fit returns question coefficients, user abilities and convergence diagnostics. Save the coefficients to score later users on the same scale.
 
 The package ships ESM, CommonJS and TypeScript declarations. It has no runtime dependencies.
 
 ## Fit a cohort
 
 ```js
-import { estimate3PL, estimateAbilities, probability3PL } from "irt-kit";
+import { estimate3PL, estimate4PL, estimateAbilities, probability } from "irt-kit";
 
 const responses = [
 	{ userId: "ada", questionId: 1, score: 1 },
@@ -20,16 +20,37 @@ const responses = [
 
 const fit = estimate3PL(responses);
 const theta = fit.abilities.get("ada");
-const probability = probability3PL(theta, fit.items[0]);
+const chance = probability(theta, fit.items[0]);
 ```
 
 CommonJS exposes the same functions.
 
 ```js
-const { estimate3PL, estimateAbility, estimateAbilities, selectNextItem, probability3PL, zScores } = require("irt-kit");
+const {
+	estimate3PL, estimate4PL, estimateAbility, estimateAbilities,
+	selectNextItem, probability, zScores,
+} = require("irt-kit");
 ```
 
 This small example shows the API. Use many overlapping responses across a range of abilities for calibration. Use a separate fit for each skill. With little evidence, especially on questions everyone got right or wrong, the priors strongly influence estimates.
+
+### Choose a model
+
+| Fit | TypeScript result | Item fields |
+| --- | --- | --- |
+| `estimate3PL(responses, options)` | `Calibration<Item3PL>` | `{ id, a, b, c }` |
+| `estimate4PL(responses, options)` | `Calibration<Item4PL>` | `{ id, a, b, c, d }` |
+
+Start with 3PL when data are sparse. It allows guessing and assumes the probability of success approaches 1 as ability increases. Choose 4PL to estimate a separate upper limit for each question. For example, a ceiling of 0.95 allows even very strong learners to miss the item about 5% of the time. Estimating this limit takes evidence from learners well above the item's difficulty. Compare the models on held-out responses before choosing one for your bank.
+
+```js
+const four = estimate4PL(responses);
+const first = four.items[0];
+const ceiling = first.d;
+const atDifficulty = probability(first.b, first); // (first.c + first.d) / 2
+```
+
+Both fits accept the same answers and options. Scoring, question selection and `probability` read `d` from each item, defaulting to 1. A bank can mix the two shapes if its items share an ability scale. When saving a 4PL bank, keep every item's `d`. The shared `probability` function replaces the earlier `probability3PL` export.
 
 ### Response rules
 
@@ -42,7 +63,7 @@ This small example shows the API. Use many overlapping responses across a range 
 
 | Field | Meaning |
 | --- | --- |
-| `items` | Array of `{ id, a, b, c }` for observed questions. Persist this array to reuse the calibration. |
+| `items` | Fitted items for observed questions, with the fields shown above. Persist this array to reuse the calibration. |
 | `abilities` | Map from user ID to posterior mean ability θ. Higher means more proficient. |
 | `diagnostics` | `converged`, `iterations`, largest final coefficient change `maxChange`, final marginal `logLikelihood` and `constantItems` IDs. |
 
@@ -110,7 +131,7 @@ Uncertainty is the posterior variance of ability given the answers so far. The s
 
 Exact ties use input order. The result contains `questionId`, `probabilityCorrect`, `currentVariance`, `expectedVariance`, `varianceReduction` and `probabilityOfReduction`. An individual answer can increase uncertainty. For the example above, the expected variance falls from about 0.91 to 0.62.
 
-Use coefficients calibrated on the same ability scale. If a verified conversion from a legacy scale is s = μ + σθ with σ > 0, convert difficulty to (b − μ) / σ and discrimination to σa. Keep c unchanged. The endpoints of a legacy score range alone do not determine μ and σ.
+Use coefficients calibrated on the same ability scale. If a verified conversion from a legacy scale is s = μ + σθ with σ > 0, convert difficulty to (b − μ) / σ and discrimination to σa. Keep c and d unchanged. The endpoints of a legacy score range alone do not determine μ and σ.
 
 ## Optional z-scores
 
@@ -130,13 +151,16 @@ The input defines the comparison group. For a fixed item bank, scoring users in 
 
 ## Model and options
 
-`probability3PL(theta, { a, b, c })` computes `c + (1 - c) / (1 + exp(-a * (theta - b)))`.
+`probability(theta, { a, b, c, d })` computes `c + (d - c) / (1 + exp(-a * (theta - b)))`.
 
 - `a > 0` controls discrimination. Larger values give steeper curves.
-- `b` is difficulty on the θ scale. At θ = b the success probability is (1 + c) / 2.
-- `0 ≤ c < 1` is the lower asymptote, often called pseudo-guessing.
+- `b` is difficulty on the θ scale. At θ = b the success probability is (c + d) / 2.
+- `0 ≤ c < d` is the lower asymptote, often called pseudo-guessing.
+- `c < d ≤ 1` is the upper asymptote. The limiting error probability is `1 - d`.
 
-`estimate3PL(responses, options)` fits one latent trait with a standard normal ability distribution. It uses marginal maximum a posteriori estimation with generalized EM and backtracked Fisher scoring. Independent item priors are Gamma(shape 5, rate 4) for a, Normal(mean 0, SD 2) for b and Beta(3, 9) for c. These choices regularize sparse observations and pull weakly supported guessing estimates toward 0.2. The reported log likelihood excludes the priors.
+Both functions fit one latent trait with a standard normal ability distribution. They use marginal maximum a posteriori estimation with generalized EM and backtracked Fisher scoring. The reported log likelihood excludes item priors.
+
+Both fits use Gamma(shape 5, rate 4) for a, Normal(mean 0, SD 2) for b and Beta(3, 9) for c. The 4PL fit adds a Beta(20, 2) prior on d, initializes it at the prior mode of 0.95, and enforces `0 < c < d < 1` at every update. With little evidence the priors pull c toward 0.2 and d toward 0.95. The 3PL fit fixes d at 1 and omits it from the result.
 
 All scoring paths compute the expected a posteriori (EAP) ability on an equally spaced grid over [−6, 6]. The default starts at 81 points. As answers accumulate or item curves get steeper, the library can increase the resolution up to 4097 points. These limits still apply to extreme inputs.
 
@@ -148,7 +172,7 @@ Calibration uses a shared grid for each EM update. The final pass scores each le
 | `tolerance` | 0.0001 | Stop when the maximum absolute change in any coefficient falls below this value. |
 | `quadraturePoints` | Automatic | Optional fixed integer from 11 to 4097. Also accepted by `estimateAbility`, `estimateAbilities` and `selectNextItem`. |
 
-For background, see [item parameter recovery and sensitivity to priors](https://pmc.ncbi.nlm.nih.gov/articles/PMC11268390/) and [EAP scoring in mirt](https://philchalmers.github.io/mirt/docs/reference/fscores.html).
+For background, see [item parameter recovery and sensitivity to priors](https://pmc.ncbi.nlm.nih.gov/articles/PMC11268390/), [4PL parameter recovery](https://doi.org/10.1080/15366367.2021.1934805) and [EAP scoring in mirt](https://philchalmers.github.io/mirt/docs/reference/fscores.html).
 
 ## Local development
 
@@ -161,6 +185,6 @@ npm run validate:scores
 npm pack
 ```
 
-Run `npm run validate:scores` from the source checkout for a focused report on individual errors, repeat attempts, and predictions for unseen answers on a real exam. See `VALIDATION.md` in the repository for the results and limitations.
+Run `npm run validate:scores` from the source checkout to compare both models on estimated coefficients, individual errors, repeat attempts and predictions for unseen answers on a real exam. See `VALIDATION.md` in the repository for the results and limitations.
 
 `npm test` builds both formats, checks the TypeScript declarations and runs the Node test runner. Tests cover simulated parameter recovery, predictions for withheld answers, independent posterior integration, adaptive selection and numerical extremes. `npm pack` builds a local tarball. Install it in a consumer with `npm install /path/to/irt-kit-0.1.0.tgz`.

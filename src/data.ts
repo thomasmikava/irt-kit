@@ -35,7 +35,7 @@ function readScore(record: Answer): number {
 	if (typeof record.isCorrect === "boolean") return Number(record.isCorrect);
 	const value = "score" in record ? record.score : record.isCorrect;
 	if (value === 0 || value === 1) return value;
-	throw new TypeError("3PL requires score 0 or 1, or isCorrect as a boolean, 0 or 1");
+	throw new TypeError("Expected score 0 or 1, or isCorrect as a boolean, 0 or 1");
 }
 
 export function addAnswer(answers: Map<Id, number>, record: Answer): void {

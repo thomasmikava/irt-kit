@@ -22,7 +22,7 @@ function close(actual, expected) {
 
 // Independent look-ahead. Reintegrate every possible new history from scratch,
 // including its variance, without using the library's variance decomposition.
-function referenceSelections(responses) {
+function referenceSelections(items, responses) {
 	const bank = new Map(items.map((item) => [item.id, item]));
 	const current = integrate(responses, bank);
 	const candidates = items.filter(
@@ -53,29 +53,47 @@ function referenceSelections(responses) {
 	});
 }
 
-test("expected variance and the winning item match direct integration for all short histories", () => {
-	for (let length = 0; length <= 3; length++) {
-		for (let bits = 0; bits < 2 ** length; bits++) {
-			const responses = items.slice(0, length).map(({ id }, i) => ({
-				questionId: id,
-				score: (bits >> i) & 1,
-			}));
-			const options = referenceSelections(responses);
-			const expected = options.sort((a, b) => a.expectedVariance - b.expectedVariance)[0];
-			const actual = selectNextItem({ items, responses });
-			assert.equal(actual.questionId, expected.questionId);
-			for (const key of [
-				"currentVariance",
-				"expectedVariance",
-				"varianceReduction",
-				"probabilityOfReduction",
-				"probabilityCorrect",
-			]) {
-				close(actual[key], expected[key]);
+function checkRecommendation({ bank, responses, options, criterion }) {
+	const expected = options.sort((a, b) => {
+		const difference = b.probabilityOfReduction - a.probabilityOfReduction;
+		if (criterion === "probabilityOfReduction" && Math.abs(difference) > 1e-10) {
+			return difference;
+		}
+		return a.expectedVariance - b.expectedVariance;
+	})[0];
+	const actual = selectNextItem({ items: bank, responses, criterion });
+	assert.equal(actual.questionId, expected.questionId);
+	for (const key of [
+		"currentVariance",
+		"expectedVariance",
+		"varianceReduction",
+		"probabilityOfReduction",
+		"probabilityCorrect",
+	]) {
+		close(actual[key], expected[key]);
+	}
+}
+
+const mixed = items.map((item, i) => (i === 1 ? item : { ...item, d: 0.78 + 0.05 * i }));
+for (const [name, bank] of [
+	["3PL", items],
+	["mixed 3PL and 4PL", mixed],
+]) {
+	test(`${name} expected variance and both selection criteria match direct integration`, () => {
+		for (let length = 0; length <= 3; length++) {
+			for (let bits = 0; bits < 2 ** length; bits++) {
+				const responses = bank.slice(0, length).map(({ id }, i) => ({
+					questionId: id,
+					score: (bits >> i) & 1,
+				}));
+				const options = referenceSelections(bank, responses);
+				for (const criterion of ["expectedReduction", "probabilityOfReduction"]) {
+					checkRecommendation({ bank, responses, options, criterion });
+				}
 			}
 		}
-	}
-});
+	});
+}
 
 test("the first item uses the prior, including the probability of guessing", () => {
 	const bank = [{ id: 0, a: 1, b: 0, c: 0.2 }];

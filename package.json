@@ -1,10 +1,11 @@
 {
 	"name": "irt-kit",
 	"version": "0.1.0",
-	"description": "Estimate 3PL item parameters, score learner ability and compute cohort z-scores.",
+	"description": "Fit 3PL and 4PL item response models, score learners and select adaptive questions.",
 	"keywords": [
 		"irt",
 		"3pl",
+		"4pl",
 		"item-response-theory",
 		"psychometrics",
 		"z-score"
