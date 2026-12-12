@@ -18,7 +18,7 @@
 	"bugs": {
 		"url": "https://github.com/thomasmikava/irt-kit/issues"
 	},
-	"license": "UNLICENSED",
+	"license": "MIT",
 	"type": "module",
 	"sideEffects": false,
 	"main": "./dist/cjs/index.js",

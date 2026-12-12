@@ -194,3 +194,7 @@ npm pack
 Run `npm run validate:scores` from the source checkout to compare both models on estimated coefficients, individual errors, repeat attempts and predictions for unseen answers on a real exam. See the [validation report](https://github.com/thomasmikava/irt-kit/blob/main/VALIDATION.md) for the results and limitations.
 
 `npm test` builds both formats, checks the TypeScript declarations and runs the Node test runner. Tests cover simulated parameter recovery, predictions for withheld answers, independent posterior integration, adaptive selection and numerical extremes. `npm pack` builds a local tarball. Install it in a consumer with `npm install /path/to/irt-kit-0.1.0.tgz`.
+
+## License
+
+[MIT](https://github.com/thomasmikava/irt-kit/blob/main/LICENSE). The Open InfoSecCAT test data have their [own MIT copyright notice](https://github.com/thomasmikava/irt-kit/blob/main/test/fixtures/infoseccat/LICENSE) and stay outside the npm package.
