@@ -47,7 +47,8 @@ function simulateBank({ seed, noisy, fit }) {
 		const scores = administer({
 			items,
 			answer: (id) => outcomes[id],
-			checkpoints: lengths,
+			// Also measure uncertainty immediately after the forecasted answer.
+			checkpoints: [4, 12, 13, 24],
 		});
 		const responses = shuffled(items, forms)
 			.slice(0, 12)
@@ -60,7 +61,16 @@ function simulateBank({ seed, noisy, fit }) {
 			answer: (id) => simulateAnswer({ item: truth[id], theta, random: retest, noisy }),
 			checkpoints: [12],
 		}).get(12).theta;
-		return { theta, scores, fixed, repeat };
+		// Match the prediction made after 12 answers with the learner's next
+		// actual response. No extra draw or look-ahead during administration.
+		const checkpoint = scores.get(12);
+		const forecast = {
+			...checkpoint.next,
+			error: checkpoint.theta - theta,
+			answer: outcomes[checkpoint.next.questionId],
+			gain: checkpoint.next.currentVariance - scores.get(13).next.currentVariance,
+		};
+		return { theta, scores, fixed, repeat, forecast };
 	});
 }
 
@@ -81,8 +91,44 @@ function summarize(learners, length) {
 		withinOne: mean(absolute.map((value) => Number(value <= 1))),
 		correlation: correlation(actual, estimated),
 		predictedRMSE: Math.sqrt(
-			mean(learners.map((person) => person.scores.get(length).variance))
+			mean(learners.map((person) => person.scores.get(length).next.currentVariance))
 		),
+	};
+}
+
+// Form separate quartiles for each forecast. Outcomes never affect group assignment.
+function quartiles(forecasts, key) {
+	const sorted = [...forecasts].sort((a, b) => a[key] - b[key]);
+	const size = sorted.length / 4;
+	return Array.from({ length: 4 }, (_, i) => sorted.slice(i * size, (i + 1) * size));
+}
+
+function summarizeForecasts(forecasts) {
+	const uncertainty = quartiles(forecasts, "currentVariance").map((group) => ({
+		predicted: Math.sqrt(mean(group.map((p) => p.currentVariance))),
+		observed: Math.sqrt(mean(group.map((p) => p.error ** 2))),
+	}));
+	const nextAnswer = quartiles(forecasts, "probabilityCorrect").map((group) => ({
+		predicted: mean(group.map((p) => p.probabilityCorrect)),
+		observed: mean(group.map((p) => p.answer)),
+	}));
+	// Cases where either answer helps would mask poor estimates of the
+	// probability of improvement when one answer increases uncertainty.
+	const certain = forecasts.filter((p) => p.probabilityOfReduction === 1);
+	const uncertain = forecasts.filter((p) => p.probabilityOfReduction < 1);
+	return {
+		uncertainty,
+		nextAnswer,
+		gain: {
+			predicted: mean(forecasts.map((p) => p.varianceReduction)),
+			observed: mean(forecasts.map((p) => p.gain)),
+		},
+		certain: { count: certain.length, improved: certain.filter((p) => p.gain > 0).length },
+		uncertain: {
+			count: uncertain.length,
+			predicted: mean(uncertain.map((p) => p.probabilityOfReduction)),
+			observed: mean(uncertain.map((p) => Number(p.gain > 0))),
+		},
 	};
 }
 
@@ -94,6 +140,7 @@ export function simulate({ noisy, fit }) {
 	const repeated = learners.map((person) => person.repeat);
 	const gaps = initial.map((theta, i) => Math.abs(theta - repeated[i]));
 	return {
+		forecasts: summarizeForecasts(learners.map((p) => p.forecast)),
 		retest: {
 			correlation: correlation(initial, repeated),
 			meanGap: mean(gaps),

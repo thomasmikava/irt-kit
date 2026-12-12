@@ -19,7 +19,7 @@ export function administer({ items, answer, checkpoints }) {
 		if (checkpoints.includes(step)) {
 			scores.set(step, {
 				theta: estimateAbility({ items, responses }),
-				variance: next.currentVariance,
+				next,
 			});
 		}
 		if (step < last) {

@@ -52,6 +52,38 @@ Each learner also took a random 12-item form using the same potential answers. A
 
 Root mean squared error (RMSE) gives extra weight to large misses. Predicted RMSE is the square root of mean posterior variance on the adaptive form. Agreement with overall RMSE does not establish precision for individual learners or for the extremes.
 
+## Does the reported uncertainty predict actual error?
+
+After 12 answers, we ranked the 1,536 learners in each simulation by their reported ability variance. Each quarter contained 384 learners. In all four runs below, the most certain quarter had lower actual error than the least certain quarter. The middle quarters sometimes overlapped.
+
+| Answer model | Fit | Observed RMSE, most certain quarter | Observed RMSE, least certain quarter | Mean variance drop on question 13, predicted / observed |
+| --- | --- | ---: | ---: | ---: |
+| 3PL | 3PL | 0.394 | 0.472 | 0.00997 / 0.01029 |
+| 3PL | 4PL | 0.411 | 0.485 | 0.01031 / 0.00999 |
+| Mistakes and omissions | 3PL | 0.470 | 0.540 | 0.01143 / 0.01176 |
+| Mistakes and omissions | 4PL | 0.455 | 0.581 | 0.01153 / 0.01162 |
+
+The last column uses all learners. We recorded the default selector's forecast before the thirteenth answer and compared it with the change in posterior variance after that answer. A reduction in variance can still accompany a less accurate individual score.
+
+We also grouped learners separately by the predicted probability of answering question 13 correctly. Across all 16 groups, predicted and observed success rates differed by less than 4.5 percentage points. In the 4PL fit with mistakes and omissions, the lowest quarter had a predicted success rate of 35.8% and an observed rate of 37.8%. The highest quarter had rates of 76.6% and 77.6%.
+
+For 578 of those 1,536 learners, only one of the two possible answers would reduce variance. The model predicted a 71.0% chance of improvement on average. Variance actually fell for 72.0% of this group. We check this group separately because both outcomes reduce variance for the remaining learners.
+
+## Can the models compare scores when earlier answers determine the questions?
+
+In the [routed exam simulation](test/validation/routing.mjs), everyone answered the same eight initial questions. Learners with five or more correct answers received twelve harder questions. Everyone else received twelve easier ones. Each harder question had a difficulty 0.9 units above its easier counterpart, with identical discrimination, guessing floor and ceiling.
+
+We calibrated both models on the same 2,400 learners and scored another 1,600 from the saved coefficients. **The harder questions had a higher observed success rate** because stronger learners were more likely to see them. Ranking questions by success rate alone would reverse their difficulty.
+
+| Follow-up questions | Training success rate | True mean difficulty | Fitted mean difficulty, 3PL / 4PL | New learner RMSE, 3PL / 4PL |
+| --- | ---: | ---: | ---: | ---: |
+| Easier | 49.4% | −0.450 | −0.285 / −0.358 | 0.404 / 0.403 |
+| Harder | 59.8% | 0.450 | 0.423 / 0.373 | 0.407 / 0.404 |
+
+Among learners with the same total out of 20, the harder group averaged **0.446 θ units higher** in true ability. The estimated differences were 0.430 for 3PL and 0.432 for 4PL. We calculated the difference in group means at each total, weighting it by the smaller group size at that total. Both fits understated the 0.9-unit difference in question difficulty.
+
+The shared initial questions link the forms. This exercise does not establish comparability for disconnected banks or for routing based on information unavailable in the response records.
+
 ## Can 4PL recover a different ceiling for each item?
 
 A separate [simulation](test/validation/ceilings.mjs) crossed five ceilings (0.80, 0.85, 0.90, 0.95, 0.99) with six difficulties from −1.5 to 1. Each of 5,000 learners answered a random 20 of the 30 questions. We compared the fitted 4PL coefficients and learner scores with the known generating values.
@@ -87,4 +119,4 @@ The adaptive advantage was modest on this exam. This replay tests predictive val
 
 ## Reproduce
 
-Run `npm ci` and `npm run validate:scores` in the repository. The same checks run under `npm test`. The [adaptive simulator](test/validation/simulation.mjs) fixes seeds 1649, 8321 and 27347. The ceiling study uses seed 7019 and the [exam replay](test/validation/replay.mjs) uses seed 8531 for random forms. The [test thresholds](test/validation.test.mjs) flag regressions on these examples. They apply only to these fixtures.
+Run `npm ci` and `npm run validate:scores` in the repository. The same checks run under `npm test`. The [adaptive simulator](test/validation/simulation.mjs) fixes seeds 1649, 8321 and 27347. The routed exam uses seeds 8429 for calibration and 2911 for new learners. The ceiling study uses seed 7019 and the [exam replay](test/validation/replay.mjs) uses seed 8531 for random forms. The [test thresholds](test/validation.test.mjs) flag regressions on these examples. They apply only to these fixtures.
