@@ -1,0 +1,41 @@
+{
+	"name": "irt-kit",
+	"version": "0.1.0",
+	"description": "Estimate 3PL item parameters, score learner ability and compute cohort z-scores.",
+	"keywords": [
+		"irt",
+		"3pl",
+		"item-response-theory",
+		"psychometrics",
+		"z-score"
+	],
+	"license": "UNLICENSED",
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/cjs/index.js",
+	"module": "./dist/esm/index.js",
+	"types": "./dist/esm/index.d.ts",
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/esm/index.d.ts",
+				"default": "./dist/esm/index.js"
+			},
+			"require": {
+				"types": "./dist/cjs/index.d.ts",
+				"default": "./dist/cjs/index.js"
+			}
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "node scripts/build.mjs",
+		"prepack": "npm run build",
+		"test": "npm run build && node --test test/*.test.mjs"
+	},
+	"devDependencies": {
+		"typescript": "5.9.3"
+	}
+}

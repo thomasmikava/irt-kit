@@ -1,0 +1,54 @@
+export type Id = string | number;
+
+interface ResponseIds {
+	userId: Id;
+	questionId: Id;
+}
+
+/** One binary observation per user and question. */
+export type ResponseRecord = ResponseIds &
+	({ score: 0 | 1; isCorrect?: never } | { isCorrect: boolean | 0 | 1; score?: never });
+
+export interface Coefficients {
+	/** Discrimination (slope), a > 0. */
+	a: number;
+	/** Difficulty, expressed on the ability scale. */
+	b: number;
+	/** Lower asymptote (pseudo-guessing), 0 <= c < 1. */
+	c: number;
+}
+
+export interface ItemParameters extends Coefficients {
+	id: Id;
+}
+
+export interface ScoringOptions {
+	/** Number of integration points on [-6, 6]. Default 81. */
+	quadraturePoints?: number;
+}
+
+export interface CalibrationOptions extends ScoringOptions {
+	/** Maximum number of EM updates. Default 200. */
+	maxIterations?: number;
+	/** Stop when the largest absolute change in a, b or c is below this value. Default 0.0001. */
+	tolerance?: number;
+}
+
+export interface Diagnostics {
+	converged: boolean;
+	iterations: number;
+	maxChange: number;
+	/** Marginal log likelihood at the returned coefficients, excluding item priors. */
+	logLikelihood: number;
+	/** Items with only correct or only incorrect responses. */
+	constantItems: Id[];
+}
+
+export interface Calibration {
+	items: ItemParameters[];
+	/** Posterior mean ability (theta) for each user. */
+	abilities: Map<Id, number>;
+	/** Population z-scores of the returned abilities, keyed by user. */
+	zScores: Map<Id, number>;
+	diagnostics: Diagnostics;
+}
