@@ -1,6 +1,6 @@
 import { indexResponses } from "./data.js";
 import { updateItem } from "./optimizer.js";
-import { normalGrid, score } from "./scoring.js";
+import { expectation, score } from "./scoring.js";
 import type { Calibration, CalibrationOptions, ResponseRecord } from "./types.js";
 
 /** Fit a unidimensional 3PL model, then score users with the final item bank. */
@@ -8,14 +8,13 @@ export function estimate3PL(
 	responses: readonly ResponseRecord[],
 	options: CalibrationOptions = {}
 ): Calibration {
-	const { maxIterations = 200, tolerance = 1e-4 } = options;
+	const { maxIterations = 200, tolerance = 1e-4, quadraturePoints } = options;
 	if (!Number.isSafeInteger(maxIterations) || maxIterations < 1) {
 		throw new RangeError("maxIterations must be a positive integer");
 	}
 	if (!Number.isFinite(tolerance) || tolerance <= 0) {
 		throw new RangeError("tolerance must be finite and positive");
 	}
-	const grid = normalGrid(options);
 	const { questions, users } = indexResponses(responses);
 	if (users.length === 0) throw new RangeError("Calibration requires at least one response");
 
@@ -32,15 +31,11 @@ export function estimate3PL(
 	let iterations = 0;
 	let maxChange = Infinity;
 	while (iterations < maxIterations && maxChange >= tolerance) {
-		const counts = items.map(() => ({
-			total: new Float64Array(grid.theta.length),
-			correct: new Float64Array(grid.theta.length),
-		}));
-		score({ grid, users, items, counts });
+		const { counts, theta } = expectation({ items, users, quadraturePoints });
 		maxChange = 0;
 		for (let i = 0; i < items.length; i++) {
 			const item = items[i];
-			const next = updateItem(item, { ...counts[i], theta: grid.theta });
+			const next = updateItem(item, { ...counts[i], theta });
 			maxChange = Math.max(
 				maxChange,
 				Math.abs(item.a - next.a),
@@ -53,7 +48,7 @@ export function estimate3PL(
 	}
 
 	// The last E-step preceded the last M-step, even on an iteration limit.
-	const { abilities, logLikelihood } = score({ grid, users, items });
+	const { abilities, logLikelihood } = score({ quadraturePoints, users, items });
 	return {
 		items,
 		abilities,

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { estimate3PL, estimateAbilities } from "irt-kit";
+import { estimate3PL, estimateAbilities, estimateAbility, selectNextItem } from "irt-kit";
 import { cohort } from "./fixtures/cohort.mjs";
+import { randomStream } from "./fixtures/random.mjs";
 import { integrate } from "./fixtures/integration.mjs";
 
 const items = [
@@ -101,15 +102,90 @@ test("the default integration grid is stable against a much finer grid for a typ
 	}
 });
 
-test("denser quadrature resolves a narrow posterior on a long, steep exam", () => {
-	const bank = Array.from({ length: 400 }, (_, id) => ({ id, a: 4, b: 0.22, c: 0 }));
-	const responses = bank.map(({ id }) => ({ userId: 1, questionId: id, score: id % 2 }));
-	const reference = integrate(responses, new Map(bank.map((item) => [item.id, item])));
-	const estimate = (quadraturePoints) =>
-		estimateAbilities({ items: bank, responses, quadraturePoints }).get(1);
-	const fine = estimate(801);
-	assert.ok(Math.abs(fine - reference.ability) < 1e-8);
-	assert.ok(Math.abs(fine - reference.ability) < Math.abs(estimate(41) - reference.ability));
+test("default scoring resolves an off-grid peak and the next item's gain on a long exam", () => {
+	const items = Array.from({ length: 400 }, (_, id) => ({ id, a: 4, b: 0.22, c: 0 }));
+	const responses = items.map(({ id }) => ({ userId: 1, questionId: id, score: id % 2 }));
+	items.push({ id: "next", a: 3, b: 0.1, c: 0.2 });
+	const bank = new Map(items.map((item) => [item.id, item]));
+	const reference = integrate(responses, bank);
+	const expectedVariance = [0, 1].reduce((sum, score) => {
+		const outcome = integrate([...responses, { questionId: "next", score }], bank);
+		return sum + outcome.variance * (outcome.likelihood / reference.likelihood);
+	}, 0);
+
+	const theta = estimateAbility({ items, responses });
+	const next = selectNextItem({ items, responses });
+	assert.ok(Math.abs(theta - reference.ability) < 1e-9);
+	assert.equal(theta, estimateAbilities({ items, responses }).get(1));
+	assert.ok(Math.abs(next.currentVariance - reference.variance) < 1e-10);
+	assert.ok(Math.abs(next.expectedVariance - expectedVariance) < 1e-10);
+	assert.ok(
+		Math.abs(next.varianceReduction - (reference.variance - expectedVariance)) < 1e-10
+	);
+
+	// Explicit settings must still reproduce a stored fixed-grid score.
+	const fixed = { items, responses, quadraturePoints: 81 };
+	assert.ok(Math.abs(estimateAbility(fixed) - 0.184064151616) < 1e-9);
+	assert.equal(estimateAbilities(fixed).get(1), estimateAbility(fixed));
+	assert.ok(Math.abs(selectNextItem(fixed).currentVariance - 0.003949256317) < 1e-10);
+});
+
+test("mixed-length 3PL forms agree with independent integration and individual rescoring", () => {
+	const random = randomStream(4423);
+	const items = Array.from({ length: 161 }, (_, id) => ({
+		id,
+		a: 2 + 1.5 * random(),
+		b: 3 * random() - 1.5,
+		c: 0.1 + 0.15 * random(),
+	}));
+	const bank = new Map(items.map((item) => [item.id, item]));
+	const forms = [5, 12, 55, 100, 160].map((length, userId) => {
+		const theta = (userId - 2) / 2;
+		return items.slice(0, length).map(({ id, a, b, c }) => {
+			const wrong = (1 - c) / (1 + Math.exp(a * (theta - b)));
+			return { userId, questionId: id, score: Number(random() > wrong) };
+		});
+	});
+	const batch = estimateAbilities({ items, responses: forms.flat().reverse() });
+	for (const [userId, responses] of forms.entries()) {
+		const single = estimateAbility({ items, responses });
+		const next = selectNextItem({ items, responses });
+		const reference = integrate(responses, bank);
+		assert.equal(batch.get(userId), single);
+		assert.ok(Math.abs(single - reference.ability) < 1e-7, "mean for user " + userId);
+		assert.ok(
+			Math.abs(next.currentVariance - reference.variance) < 1e-7,
+			"variance for user " + userId
+		);
+	}
+});
+
+test("a long-form calibration agrees with finer integration and rescoring across form lengths", () => {
+	const { responses } = cohort({ size: 70, itemCount: 110, coverage: 1, seed: 112 });
+	const records = responses.filter(
+		({ userId, questionId }) => userId >= 10 || questionId < 8
+	);
+	const fit = estimate3PL(records, { maxIterations: 3 });
+	const fine = estimate3PL(records, { maxIterations: 3, quadraturePoints: 481 });
+	assert.deepEqual(
+		fit.abilities,
+		estimateAbilities({ items: fit.items, responses: records })
+	);
+	for (const [id, theta] of fit.abilities) {
+		assert.ok(Math.abs(theta - fine.abilities.get(id)) < 1e-5);
+		assert.equal(
+			theta,
+			estimateAbility({
+				items: fit.items,
+				responses: records.filter((row) => row.userId === id),
+			})
+		);
+	}
+	for (const [i, item] of fit.items.entries()) {
+		for (const key of ["a", "b", "c"]) {
+			assert.ok(Math.abs(item[key] - fine.items[i][key]) < 1e-5);
+		}
+	}
 });
 
 test("unrepresentable fixed-bank likelihoods throw instead of returning NaN", () => {

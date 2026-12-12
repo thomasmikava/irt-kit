@@ -138,13 +138,15 @@ The input defines the comparison group. For a fixed item bank, scoring users in 
 
 `estimate3PL(responses, options)` fits one latent trait with a standard normal ability distribution. It uses marginal maximum a posteriori estimation with generalized EM and backtracked Fisher scoring. Independent item priors are Gamma(shape 5, rate 4) for a, Normal(mean 0, SD 2) for b and Beta(3, 9) for c. These choices regularize sparse observations and pull weakly supported guessing estimates toward 0.2. The reported log likelihood excludes the priors.
 
-All scoring paths use expected a posteriori (EAP) integration on an equally spaced grid over [−6, 6]. The final pass uses the returned item coefficients. Use more points for narrow posteriors, such as those from long tests or steep item curves.
+All scoring paths compute the expected a posteriori (EAP) ability on an equally spaced grid over [−6, 6]. The default starts at 81 points. As answers accumulate or item curves get steeper, the library can increase the resolution up to 4097 points. These limits still apply to extreme inputs.
+
+Calibration uses a shared grid for each EM update. The final pass scores each learner with the returned coefficients and the same resolution they would receive alone. Selection can use a finer grid for a steep candidate without changing the reported current variance. Set `quadraturePoints` explicitly to reproduce a particular fixed grid. A coarse grid can distort both ability and uncertainty.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `maxIterations` | 200 | Positive integer limit on EM updates. |
 | `tolerance` | 0.0001 | Stop when the maximum absolute change in any coefficient falls below this value. |
-| `quadraturePoints` | 81 | Integer from 11 to 4097. Also accepted by `estimateAbility`, `estimateAbilities` and `selectNextItem`. |
+| `quadraturePoints` | Automatic | Optional fixed integer from 11 to 4097. Also accepted by `estimateAbility`, `estimateAbilities` and `selectNextItem`. |
 
 For background, see [item parameter recovery and sensitivity to priors](https://pmc.ncbi.nlm.nih.gov/articles/PMC11268390/) and [EAP scoring in mirt](https://philchalmers.github.io/mirt/docs/reference/fscores.html).
 

@@ -23,7 +23,7 @@ export interface ItemParameters extends Coefficients {
 }
 
 export interface ScoringOptions {
-	/** Number of integration points on [-6, 6]. Default 81. */
+	/** Fix the number of integration points on [-6, 6]. By default, adapt from 81 to 4097. */
 	quadraturePoints?: number;
 }
 

@@ -150,6 +150,22 @@ test("unasked questions cannot change current uncertainty or ability", () => {
 	);
 });
 
+test("steep candidates are ranked by integrated gain even between grid points", () => {
+	const center = { id: "center", a: 50, b: 0, c: 0 };
+	const offset = { ...center, id: "offset", b: 0.075 };
+	const regular = { id: "regular", a: 1.4, b: 0.3, c: 0.2 };
+	const input = { items: [offset, regular, center], responses: [] };
+	const next = selectNextItem(input);
+	const fine = selectNextItem({ ...input, quadraturePoints: 4097 });
+	assert.equal(next.questionId, "center");
+	assert.equal(next.questionId, fine.questionId);
+	close(next.varianceReduction, fine.varianceReduction);
+	close(next.probabilityCorrect, 0.5);
+	const prior = selectNextItem({ items: [regular], responses: [] });
+	assert.equal(next.currentVariance, prior.currentVariance);
+	assert.equal(selectNextItem({ ...input, quadraturePoints: 81 }).questionId, "offset");
+});
+
 test("a full adaptive run visits each item once and returns null at exhaustion", () => {
 	const responses = [];
 	const seen = new Set();

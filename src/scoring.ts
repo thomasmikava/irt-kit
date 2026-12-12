@@ -1,3 +1,5 @@
+import { normalGrid, recommendedPoints } from "./quadrature.js";
+import type { Grid } from "./quadrature.js";
 import { logRight, logWrong, validateItem } from "./model.js";
 import { addAnswer, compareIds, indexResponses, validateId } from "./data.js";
 import type { User } from "./data.js";
@@ -10,37 +12,19 @@ import type {
 	ScoringOptions,
 } from "./types.js";
 
-export interface Grid {
-	theta: Float64Array;
-	logWeights: Float64Array;
-}
-
 export interface Counts {
 	correct: Float64Array;
 	total: Float64Array;
 }
 
-interface ScoreInput {
-	grid: Grid;
+interface ScoreInput extends ScoringOptions {
 	items: readonly ItemParameters[];
 	users: User[];
-	counts?: Counts[];
 }
 
 interface Scores {
 	abilities: Map<Id, number>;
 	logLikelihood: number;
-}
-
-/** Equally spaced quadrature with normalized standard normal weights. */
-export function normalGrid({ quadraturePoints: n = 81 }: ScoringOptions): Grid {
-	if (!Number.isInteger(n) || n < 11 || n > 4097) {
-		throw new RangeError("quadraturePoints must be an integer between 11 and 4097");
-	}
-	const theta = Float64Array.from({ length: n }, (_, i) => (6 * (2 * i - n + 1)) / (n - 1));
-	const logWeights = theta.map((t) => -0.5 * t * t);
-	const normalizer = Math.log(logWeights.reduce((sum, x) => sum + Math.exp(x), 0));
-	return { theta, logWeights: logWeights.map((x) => x - normalizer) };
 }
 
 function logProbabilities({ a, b, c }: Coefficients, theta: Float64Array): Float64Array[] {
@@ -50,57 +34,106 @@ function logProbabilities({ a, b, c }: Coefficients, theta: Float64Array): Float
 	];
 }
 
-interface PosteriorSummary {
-	mean: number;
-	logLikelihood: number;
-}
-
-/** Normalize the log weights in place and return their EAP and log evidence. */
-function normalize(posterior: Float64Array, theta: Float64Array): PosteriorSummary {
+/** Normalize the log weights in place and return log evidence. */
+function normalize(posterior: Float64Array): number {
 	let peak = -Infinity;
-	for (let k = 0; k < theta.length; k++) peak = Math.max(peak, posterior[k]);
+	for (let k = 0; k < posterior.length; k++) peak = Math.max(peak, posterior[k]);
 	if (!Number.isFinite(peak)) {
 		throw new RangeError("Response likelihood is outside the numeric range");
 	}
 	let sum = 0;
-	for (let k = 0; k < theta.length; k++) {
+	for (let k = 0; k < posterior.length; k++) {
 		posterior[k] = Math.exp(posterior[k] - peak);
 		sum += posterior[k];
 	}
-	let mean = 0;
-	for (let k = 0; k < theta.length; k++) {
-		posterior[k] /= sum;
-		mean += theta[k] * posterior[k];
-	}
-	return { mean, logLikelihood: peak + Math.log(sum) };
+	for (let k = 0; k < posterior.length; k++) posterior[k] /= sum;
+	return peak + Math.log(sum);
 }
 
-/** E-step. Reuse one posterior vector, accumulating item counts only when fitting. */
-export function score({ grid, items, users, counts }: ScoreInput): Scores {
+function weightedMean(weights: Float64Array, theta: Float64Array): number {
+	let mean = 0;
+	for (let k = 0; k < theta.length; k++) mean += theta[k] * weights[k];
+	return mean;
+}
+
+function userPoints({ indices }: User, items: readonly ItemParameters[]): number {
+	let sum = 0;
+	for (const index of indices) sum += items[index].a ** 2;
+	return recommendedPoints(sum);
+}
+
+interface BatchPosterior {
+	theta: Float64Array;
+	weights: Float64Array;
+	update: (user: User) => number;
+}
+
+/** Reuse a single posterior buffer and compute item tables only as needed. */
+function batchPosterior(items: readonly ItemParameters[], grid: Grid): BatchPosterior {
 	const { theta, logWeights } = grid;
-	const logs = items.map((item) => logProbabilities(item, theta));
-	const posterior = new Float64Array(theta.length);
-	const abilities = new Map<Id, number>();
-	let logLikelihood = 0;
-
-	for (const { id, indices, scores } of users) {
-		posterior.set(logWeights);
+	const logs: Float64Array[][] = [];
+	const weights = new Float64Array(theta.length);
+	function update({ indices, scores }: User): number {
+		weights.set(logWeights);
 		for (let r = 0; r < indices.length; r++) {
-			const row = logs[indices[r]][scores[r]];
-			for (let k = 0; k < theta.length; k++) posterior[k] += row[k];
+			const i = indices[r];
+			const table = (logs[i] ??= logProbabilities(items[i], theta));
+			const row = table[scores[r]];
+			for (let k = 0; k < theta.length; k++) weights[k] += row[k];
 		}
-		const result = normalize(posterior, theta);
-		logLikelihood += result.logLikelihood;
-		abilities.set(id, result.mean);
+		return normalize(weights);
+	}
+	return { theta, weights, update };
+}
 
-		if (!counts) continue;
+interface Expectation {
+	theta: Float64Array;
+	counts: Counts[];
+}
+
+/** EM counts must share one grid. Choose it from the most demanding history. */
+export function expectation({ items, users, quadraturePoints }: ScoreInput): Expectation {
+	let points = quadraturePoints;
+	if (points === undefined) {
+		points = 0;
+		for (const user of users) points = Math.max(points, userPoints(user, items));
+	}
+	const { theta, weights, update } = batchPosterior(items, normalGrid(points));
+	const counts = items.map(() => ({
+		total: new Float64Array(theta.length),
+		correct: new Float64Array(theta.length),
+	}));
+	for (const user of users) {
+		update(user);
+		const { indices, scores } = user;
 		for (let r = 0; r < indices.length; r++) {
 			const { total, correct } = counts[indices[r]];
 			for (let k = 0; k < theta.length; k++) {
-				total[k] += posterior[k];
-				correct[k] += scores[r] * posterior[k];
+				total[k] += weights[k];
+				correct[k] += scores[r] * weights[k];
 			}
 		}
+	}
+	return { theta, counts };
+}
+
+/** Use the same resolution for each learner as if they were scored alone. */
+export function score({ items, users, quadraturePoints }: ScoreInput): Scores {
+	const batches = new Map<number, BatchPosterior>();
+	if (quadraturePoints !== undefined) {
+		batches.set(quadraturePoints, batchPosterior(items, normalGrid(quadraturePoints)));
+	}
+	const abilities = new Map<Id, number>();
+	let logLikelihood = 0;
+	for (const user of users) {
+		const points = quadraturePoints ?? userPoints(user, items);
+		let batch = batches.get(points);
+		if (!batch) {
+			batch = batchPosterior(items, normalGrid(points));
+			batches.set(points, batch);
+		}
+		logLikelihood += batch.update(user);
+		abilities.set(user.id, weightedMean(batch.weights, batch.theta));
 	}
 	return { abilities, logLikelihood };
 }
@@ -140,8 +173,7 @@ export interface LearnerPosterior {
 
 /** Keep the full posterior for adaptive selection. An empty history gives the prior. */
 export function learnerPosterior(input: SingleAbilityInput): LearnerPosterior {
-	const { responses, items } = input;
-	const { theta, logWeights } = normalGrid(input);
+	const { responses, items, quadraturePoints } = input;
 	const bank = indexBank(items);
 	const answers = new Map<Id, number>();
 	const userId = responses[0]?.userId;
@@ -152,15 +184,21 @@ export function learnerPosterior(input: SingleAbilityInput): LearnerPosterior {
 		addAnswer(answers, answer);
 	}
 
-	for (const id of [...answers.keys()].sort(compareIds)) {
-		const { a, b, c } = getItem(bank, id);
+	const observed = [...answers.keys()].sort(compareIds).map((id) => getItem(bank, id));
+	const points =
+		quadraturePoints === undefined
+			? recommendedPoints(observed.reduce((sum, item) => sum + item.a ** 2, 0))
+			: quadraturePoints;
+	const { theta, logWeights } = normalGrid(points);
+	const weights = logWeights.slice();
+	for (const { id, a, b, c } of observed) {
 		const logResponse = answers.get(id) ? logRight : logWrong;
 		for (let k = 0; k < theta.length; k++) {
-			logWeights[k] += logResponse(a * (theta[k] - b), c);
+			weights[k] += logResponse(a * (theta[k] - b), c);
 		}
 	}
-	const { mean } = normalize(logWeights, theta);
-	return { theta, weights: logWeights, mean, answers };
+	normalize(weights);
+	return { theta, weights, mean: weightedMean(weights, theta), answers };
 }
 
 /** Return one learner's posterior mean ability using a fixed bank. */
@@ -174,11 +212,10 @@ export function estimateAbility(input: SingleAbilityInput): number {
 export function estimateAbilities({
 	responses,
 	items,
-	...options
+	quadraturePoints,
 }: AbilityInput): Map<Id, number> {
-	const grid = normalGrid(options);
 	const { questions, users } = indexResponses(responses);
 	const bank = indexBank(items);
 	const ordered = questions.map(({ id }) => getItem(bank, id));
-	return score({ grid, items: ordered, users }).abilities;
+	return score({ quadraturePoints, items: ordered, users }).abilities;
 }

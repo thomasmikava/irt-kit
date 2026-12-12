@@ -75,7 +75,7 @@ export function updateItem(initial: Coefficients, data: ItemData): Coefficients 
 		if (!Number.isFinite(change)) throw new RangeError("Non-finite Fisher scoring step");
 		if (change < 1e-9) break;
 		let scale = 1;
-		while (scale >= 1e-9) {
+		while (scale >= 1e-9 && scale * change >= 1e-9) {
 			const candidate = {
 				a: current.a + scale * step.a,
 				b: current.b + scale * step.b,
