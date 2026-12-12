@@ -4,6 +4,12 @@ Fit three- or four-parameter logistic item response models (3PL or 4PL) to binar
 
 The package ships ESM, CommonJS and TypeScript declarations. It has no runtime dependencies.
 
+## Install
+
+```sh
+npm install irt-kit
+```
+
 ## Fit a cohort
 
 ```js
@@ -185,6 +191,6 @@ npm run validate:scores
 npm pack
 ```
 
-Run `npm run validate:scores` from the source checkout to compare both models on estimated coefficients, individual errors, repeat attempts and predictions for unseen answers on a real exam. See `VALIDATION.md` in the repository for the results and limitations.
+Run `npm run validate:scores` from the source checkout to compare both models on estimated coefficients, individual errors, repeat attempts and predictions for unseen answers on a real exam. See the [validation report](https://github.com/thomasmikava/irt-kit/blob/main/VALIDATION.md) for the results and limitations.
 
 `npm test` builds both formats, checks the TypeScript declarations and runs the Node test runner. Tests cover simulated parameter recovery, predictions for withheld answers, independent posterior integration, adaptive selection and numerical extremes. `npm pack` builds a local tarball. Install it in a consumer with `npm install /path/to/irt-kit-0.1.0.tgz`.
