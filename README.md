@@ -155,7 +155,10 @@ Use Node.js 20+ and npm. From this repository run
 ```sh
 npm ci
 npm test
+npm run validate:scores
 npm pack
 ```
+
+Run `npm run validate:scores` from the source checkout for a focused report on individual errors, repeat attempts, and predictions for unseen answers on a real exam. See `VALIDATION.md` in the repository for the results and limitations.
 
 `npm test` builds both formats, checks the TypeScript declarations and runs the Node test runner. Tests cover simulated parameter recovery, predictions for withheld answers, independent posterior integration, adaptive selection and numerical extremes. `npm pack` builds a local tarball. Install it in a consumer with `npm install /path/to/irt-kit-0.1.0.tgz`.

@@ -2,20 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { estimate3PL, estimateAbilities, probability3PL } from "irt-kit";
 import { cohort } from "./fixtures/cohort.mjs";
-
-function mean(values) {
-	return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
+import { correlation, mean } from "./validation/metrics.mjs";
 
 function recovery(truth, estimates) {
 	const error = Math.sqrt(mean(truth.map((x, i) => (x - estimates[i]) ** 2)));
-	const xMean = mean(truth);
-	const yMean = mean(estimates);
-	const covariance = mean(truth.map((x, i) => (x - xMean) * (estimates[i] - yMean)));
-	const varianceX = mean(truth.map((x) => (x - xMean) ** 2));
-	const varianceY = mean(estimates.map((y) => (y - yMean) ** 2));
-	const correlation = covariance / Math.sqrt(varianceX * varianceY);
-	return { error, correlation };
+	return { error, correlation: correlation(truth, estimates) };
 }
 
 // Positive correlation checks orientation. RMSE also catches rescaling and bias.

@@ -1,9 +1,8 @@
+import { normal, randomStream } from "./random.mjs";
+
 // The data generator deliberately doesn't call the estimator or its probability function.
 export function cohort({ seed = 2026, size = 2000, itemCount = 24, coverage = 0.8 } = {}) {
-	function uniform() {
-		seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-		return (seed + 0.5) / 2 ** 32;
-	}
+	const uniform = randomStream(seed);
 	const items = Array.from({ length: itemCount }, (_, id) => ({
 		id,
 		a: 0.7 + ((id * 7) % 11) * 0.13,
@@ -13,7 +12,7 @@ export function cohort({ seed = 2026, size = 2000, itemCount = 24, coverage = 0.
 	const abilities = [];
 	const responses = [];
 	for (let userId = 0; userId < size; userId++) {
-		const theta = Math.sqrt(-2 * Math.log(uniform())) * Math.cos(2 * Math.PI * uniform());
+		const theta = normal(uniform);
 		abilities.push(theta);
 		for (const { id, a, b, c } of items) {
 			if (uniform() > coverage) continue;
