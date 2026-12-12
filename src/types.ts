@@ -1,13 +1,13 @@
 export type Id = string | number;
 
-interface ResponseIds {
-	userId: Id;
-	questionId: Id;
-}
+/** A binary answer. A single learner can be scored without a user ID. */
+export type Answer = { questionId: Id; userId?: Id } & (
+	| { score: 0 | 1; isCorrect?: never }
+	| { isCorrect: boolean | 0 | 1; score?: never }
+);
 
-/** One binary observation per user and question. */
-export type ResponseRecord = ResponseIds &
-	({ score: 0 | 1; isCorrect?: never } | { isCorrect: boolean | 0 | 1; score?: never });
+/** Calibration and batch scoring require one observation per user and question. */
+export type ResponseRecord = Answer & { userId: Id };
 
 export interface Coefficients {
 	/** Discrimination (slope), a > 0. */
@@ -48,7 +48,5 @@ export interface Calibration {
 	items: ItemParameters[];
 	/** Posterior mean ability (theta) for each user. */
 	abilities: Map<Id, number>;
-	/** Population z-scores of the returned abilities, keyed by user. */
-	zScores: Map<Id, number>;
 	diagnostics: Diagnostics;
 }

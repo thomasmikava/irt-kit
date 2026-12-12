@@ -2,7 +2,6 @@ import { indexResponses } from "./data.js";
 import { updateItem } from "./optimizer.js";
 import { normalGrid, score } from "./scoring.js";
 import type { Calibration, CalibrationOptions, ResponseRecord } from "./types.js";
-import { zScores } from "./z-scores.js";
 
 /** Fit a unidimensional 3PL model, then score users with the final item bank. */
 export function estimate3PL(
@@ -58,7 +57,6 @@ export function estimate3PL(
 	return {
 		items,
 		abilities,
-		zScores: zScores(abilities),
 		diagnostics: {
 			converged: maxChange < tolerance,
 			iterations,

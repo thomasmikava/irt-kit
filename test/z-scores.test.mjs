@@ -39,3 +39,31 @@ test("nonfinite scores are never included in a cohort", () => {
 		assert.throws(() => zScores([0, value]), TypeError);
 	}
 });
+
+test("a positive change of units leaves z-scores unchanged and reversal flips the sign", () => {
+	const input = [-22, -10, -4, -4, 0, 1, 17];
+	const original = zScores(input);
+	const translated = zScores(input.map((x) => 8 * x + 17));
+	const reversed = zScores(input.map((x) => -x));
+	for (const [i, z] of original.entries()) {
+		assert.ok(Math.abs(translated[i] - z) < 1e-12);
+		assert.ok(Math.abs(reversed[i] + z) < 1e-12);
+	}
+});
+
+test("ties and outliers are retained without clipping the z-score to a grading range", () => {
+	const values = new Map(Array.from({ length: 16 }, (_, id) => [id, 2]));
+	values.set(16, 9);
+	const result = zScores(values);
+	assert.deepEqual([...result.keys()], [...values.keys()]);
+	assert.equal(result.get(16), 4);
+	for (let id = 0; id < 16; id++) assert.equal(result.get(id), -0.25);
+});
+
+test("standardizing a skewed population gives zero mean and unit population variance", () => {
+	const scores = zScores(Array.from({ length: 10000 }, (_, i) => Math.exp(i / 300)));
+	const mean = scores.reduce((sum, z) => sum + z, 0) / scores.length;
+	const variance = scores.reduce((sum, z) => sum + (z - mean) ** 2, 0) / scores.length;
+	assert.ok(Math.abs(mean) < 1e-12);
+	assert.ok(Math.abs(variance - 1) < 1e-12);
+});

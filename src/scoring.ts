@@ -1,7 +1,8 @@
 import { logRight, logWrong, validateItem } from "./model.js";
-import { indexResponses, validateId } from "./data.js";
+import { addAnswer, compareIds, indexResponses, validateId } from "./data.js";
 import type { User } from "./data.js";
 import type {
+	Answer,
 	Coefficients,
 	Id,
 	ItemParameters,
@@ -49,6 +50,31 @@ function logProbabilities({ a, b, c }: Coefficients, theta: Float64Array): Float
 	];
 }
 
+interface PosteriorSummary {
+	mean: number;
+	logLikelihood: number;
+}
+
+/** Normalize the log weights in place and return their EAP and log evidence. */
+function normalize(posterior: Float64Array, theta: Float64Array): PosteriorSummary {
+	let peak = -Infinity;
+	for (let k = 0; k < theta.length; k++) peak = Math.max(peak, posterior[k]);
+	if (!Number.isFinite(peak)) {
+		throw new RangeError("Response likelihood is outside the numeric range");
+	}
+	let sum = 0;
+	for (let k = 0; k < theta.length; k++) {
+		posterior[k] = Math.exp(posterior[k] - peak);
+		sum += posterior[k];
+	}
+	let mean = 0;
+	for (let k = 0; k < theta.length; k++) {
+		posterior[k] /= sum;
+		mean += theta[k] * posterior[k];
+	}
+	return { mean, logLikelihood: peak + Math.log(sum) };
+}
+
 /** E-step. Reuse one posterior vector, accumulating item counts only when fitting. */
 export function score({ grid, items, users, counts }: ScoreInput): Scores {
 	const { theta, logWeights } = grid;
@@ -63,23 +89,9 @@ export function score({ grid, items, users, counts }: ScoreInput): Scores {
 			const row = logs[indices[r]][scores[r]];
 			for (let k = 0; k < theta.length; k++) posterior[k] += row[k];
 		}
-		let peak = -Infinity;
-		for (let k = 0; k < theta.length; k++) peak = Math.max(peak, posterior[k]);
-		if (!Number.isFinite(peak)) {
-			throw new RangeError("Response likelihood is outside the numeric range");
-		}
-		let sum = 0;
-		for (let k = 0; k < theta.length; k++) {
-			posterior[k] = Math.exp(posterior[k] - peak);
-			sum += posterior[k];
-		}
-		logLikelihood += peak + Math.log(sum);
-		let mean = 0;
-		for (let k = 0; k < theta.length; k++) {
-			posterior[k] /= sum;
-			mean += theta[k] * posterior[k];
-		}
-		abilities.set(id, mean);
+		const result = normalize(posterior, theta);
+		logLikelihood += result.logLikelihood;
+		abilities.set(id, result.mean);
 
 		if (!counts) continue;
 		for (let r = 0; r < indices.length; r++) {
@@ -93,9 +105,69 @@ export function score({ grid, items, users, counts }: ScoreInput): Scores {
 	return { abilities, logLikelihood };
 }
 
-export interface AbilityInput extends ScoringOptions {
+export interface SingleAbilityInput extends ScoringOptions {
 	items: readonly ItemParameters[];
+	responses: readonly Answer[];
+}
+
+export interface AbilityInput extends SingleAbilityInput {
 	responses: readonly ResponseRecord[];
+}
+
+function indexBank(items: readonly ItemParameters[]): Map<Id, ItemParameters> {
+	const bank = new Map<Id, ItemParameters>();
+	for (const item of items) {
+		validateId(item.id);
+		validateItem(item);
+		if (bank.has(item.id)) throw new RangeError(`Duplicate item ${item.id}`);
+		bank.set(item.id, item);
+	}
+	return bank;
+}
+
+function getItem(bank: Map<Id, ItemParameters>, id: Id): ItemParameters {
+	const item = bank.get(id);
+	if (!item) throw new RangeError(`Missing item parameters for question ${id}`);
+	return item;
+}
+
+export interface LearnerPosterior {
+	theta: Float64Array;
+	weights: Float64Array;
+	mean: number;
+	answers: Map<Id, number>;
+}
+
+/** Keep the full posterior for adaptive selection. An empty history gives the prior. */
+export function learnerPosterior(input: SingleAbilityInput): LearnerPosterior {
+	const { responses, items } = input;
+	const { theta, logWeights } = normalGrid(input);
+	const bank = indexBank(items);
+	const answers = new Map<Id, number>();
+	const userId = responses[0]?.userId;
+	if (userId !== undefined) validateId(userId);
+	for (const answer of responses) {
+		if (answer.userId !== userId)
+			throw new RangeError("Expected answers from a single user");
+		addAnswer(answers, answer);
+	}
+
+	for (const id of [...answers.keys()].sort(compareIds)) {
+		const { a, b, c } = getItem(bank, id);
+		const logResponse = answers.get(id) ? logRight : logWrong;
+		for (let k = 0; k < theta.length; k++) {
+			logWeights[k] += logResponse(a * (theta[k] - b), c);
+		}
+	}
+	const { mean } = normalize(logWeights, theta);
+	return { theta, weights: logWeights, mean, answers };
+}
+
+/** Return one learner's posterior mean ability using a fixed bank. */
+export function estimateAbility(input: SingleAbilityInput): number {
+	if (input.responses.length === 0)
+		throw new RangeError("Scoring requires at least one answer");
+	return learnerPosterior(input).mean;
 }
 
 /** Score a batch without recalibrating the supplied item bank. */
@@ -106,17 +178,7 @@ export function estimateAbilities({
 }: AbilityInput): Map<Id, number> {
 	const grid = normalGrid(options);
 	const { questions, users } = indexResponses(responses);
-	const bank = new Map<Id, ItemParameters>();
-	for (const item of items) {
-		validateId(item.id);
-		validateItem(item);
-		if (bank.has(item.id)) throw new RangeError(`Duplicate item ${item.id}`);
-		bank.set(item.id, item);
-	}
-	const ordered = questions.map(({ id }) => {
-		const item = bank.get(id);
-		if (!item) throw new RangeError(`Missing item parameters for question ${id}`);
-		return item;
-	});
+	const bank = indexBank(items);
+	const ordered = questions.map(({ id }) => getItem(bank, id));
 	return score({ grid, items: ordered, users }).abilities;
 }

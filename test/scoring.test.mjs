@@ -112,3 +112,47 @@ test("all-right and all-wrong patterns have finite, opposite EAPs for a symmetri
 	assert.ok(Math.abs(abilities.get("right") - 0.4132419283) < 1e-7);
 	assert.ok(Math.abs(abilities.get("wrong") + 0.4132419283) < 1e-7);
 });
+
+test("the probability curve is invariant to a matching change of ability units", () => {
+	const scale = 2.5;
+	const shift = -4;
+	for (const { a, b, c } of items) {
+		const translated = { a: a / scale, b: b * scale + shift, c };
+		for (const theta of [-4, -1, 0, 1, 4]) {
+			const original = probability3PL(theta, { a, b, c });
+			const rescaled = probability3PL(theta * scale + shift, translated);
+			assert.ok(Math.abs(original - rescaled) < 1e-14);
+		}
+	}
+});
+
+test("guessing weakens evidence from a correct answer and cancels out of a wrong one", () => {
+	const responses = [
+		{ userId: "right", questionId: "q", score: 1 },
+		{ userId: "wrong", questionId: "q", score: 0 },
+	];
+	const scoreAt = (c) =>
+		estimateAbilities({ items: [{ id: "q", a: 1.5, b: 0.8, c }], responses });
+	const noGuess = scoreAt(0);
+	const highGuess = scoreAt(0.45);
+	assert.ok(highGuess.get("right") < noGuess.get("right"));
+	assert.ok(Math.abs(highGuess.get("wrong") - noGuess.get("wrong")) < 1e-12);
+});
+
+test("an empty scoring batch returns no users even with a nonempty bank", () => {
+	assert.deepEqual(estimateAbilities({ items, responses: [] }), new Map());
+});
+
+test("numeric IDs and look-alike strings resolve to distinct items even in a frozen bank", () => {
+	const bank = Object.freeze([
+		Object.freeze({ id: "1", a: 2, b: 0, c: 0 }),
+		Object.freeze({ id: 1, a: 0.1, b: 0, c: 0 }),
+	]);
+	const responses = Object.freeze([
+		Object.freeze({ userId: "__proto__", questionId: 1, score: 1 }),
+		Object.freeze({ userId: "constructor", questionId: "1", score: 1 }),
+	]);
+	const abilities = estimateAbilities({ items: bank, responses });
+	assert.ok(abilities.get("constructor") > abilities.get("__proto__"));
+	assert.throws(() => estimateAbilities({ items: [bank[0]], responses }), /Missing/);
+});

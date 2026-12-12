@@ -33,7 +33,8 @@
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"prepack": "npm run build",
-		"test": "npm run build && node --test test/*.test.mjs"
+		"test": "npm run build && npm run test:types && node --test test/*.test.mjs",
+		"test:types": "tsc --strict --noEmit --module NodeNext --target ES2020 --lib ES2020 test/consumer.mts"
 	},
 	"devDependencies": {
 		"typescript": "5.9.3"

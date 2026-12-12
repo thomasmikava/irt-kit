@@ -1,4 +1,4 @@
-import type { Id, ResponseRecord } from "./types.js";
+import type { Answer, Id, ResponseRecord } from "./types.js";
 
 export interface Question {
 	id: Id;
@@ -23,12 +23,12 @@ export function validateId(id: Id): void {
 	}
 }
 
-function compareIds(left: Id, right: Id): number {
+export function compareIds(left: Id, right: Id): number {
 	if (typeof left !== typeof right) return typeof left === "number" ? -1 : 1;
 	return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function readScore(record: ResponseRecord): number {
+function readScore(record: Answer): number {
 	if ("score" in record && "isCorrect" in record) {
 		throw new TypeError("Supply only one of score or isCorrect");
 	}
@@ -38,6 +38,16 @@ function readScore(record: ResponseRecord): number {
 	throw new TypeError("3PL requires score 0 or 1, or isCorrect as a boolean, 0 or 1");
 }
 
+export function addAnswer(answers: Map<Id, number>, record: Answer): void {
+	const { questionId, userId } = record;
+	validateId(questionId);
+	if (answers.has(questionId)) {
+		const who = userId === undefined ? "" : `user ${userId}, `;
+		throw new RangeError(`Duplicate response for ${who}question ${questionId}`);
+	}
+	answers.set(questionId, readScore(record));
+}
+
 /** Canonical ordering makes accumulation independent of row order. */
 export function indexResponses(records: readonly ResponseRecord[]): Dataset {
 	const byUser = new Map<Id, Map<Id, number>>();
@@ -45,18 +55,12 @@ export function indexResponses(records: readonly ResponseRecord[]): Dataset {
 	for (const record of records) {
 		const { userId, questionId } = record;
 		validateId(userId);
-		validateId(questionId);
 		let answers = byUser.get(userId);
 		if (!answers) {
 			answers = new Map();
 			byUser.set(userId, answers);
 		}
-		if (answers.has(questionId)) {
-			throw new RangeError(
-				`Duplicate response for user ${userId}, question ${questionId}`
-			);
-		}
-		answers.set(questionId, readScore(record));
+		addAnswer(answers, record);
 		ids.add(questionId);
 	}
 
